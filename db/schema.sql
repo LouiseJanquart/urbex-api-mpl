@@ -38,6 +38,7 @@ DROP TABLE IF EXISTS communes;
 DROP TABLE IF EXISTS scenarios;
 DROP TABLE IF EXISTS users;
 DROP TABLE IF EXISTS friends;
+DROP TABLE IF EXISTS startTutorial;
 
 -- Create tables
 CREATE TABLE users (
@@ -189,3 +190,11 @@ CREATE INDEX idx_users_mail ON users(mail_user);
 COMMIT;
 
 PRAGMA foreign_keys = ON;
+
+-- Tutoriel : 1 = à montrer au joueur, 0 = déjà vu (créé à l'inscription)
+CREATE TABLE startTutorial (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  _id_user       INTEGER NOT NULL,
+  startTutorial  INTEGER NOT NULL DEFAULT 0 CHECK (startTutorial IN (0, 1)),
+  FOREIGN KEY (_id_user) REFERENCES users(_id_user)
+);
