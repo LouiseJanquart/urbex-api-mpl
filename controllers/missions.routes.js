@@ -1,6 +1,6 @@
 import { Router } from "express";
 import db from "../db/index.js";
-import requireAuth from "../middleware/auth.js";
+import requireAuth, { optionalUserId } from "../middleware/auth.js";
 import { canEditScenario, canEditMission } from "../middleware/rbac.js";
 
 const router = Router();
@@ -106,6 +106,8 @@ router.get("/missions/:id", (req, res) => {
       )
       .get(id);
     if (!row) return res.status(404).json({ error: "mission not found" });
+    // La réponse n'est donnée qu'à qui peut modifier la mission
+    if (!canEditMission(optionalUserId(req), id)) row.answer_word = null;
     res.json(row);
   } catch (err) {
     return res.status(500).json({ error: err.message });
@@ -134,6 +136,8 @@ router.get("/scenarios/:id/missions", (req, res) => {
          ORDER BY position_mission ASC`
       )
       .all(id);
+    if (!canEditScenario(optionalUserId(req), id))
+      for (const r of rows) r.answer_word = null;
     res.json(rows);
   } catch (err) {
     return res.status(500).json({ error: err.message });

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import db from "../db/index.js";
-import requireAuth from "../middleware/auth.js";
+import requireAuth, { optionalUserId } from "../middleware/auth.js";
+import { canEditScenario } from "../middleware/rbac.js";
 
 const router = Router();
 
@@ -200,11 +201,14 @@ function parseJSON(val, fallback) {
   }
 }
 // READ scenario full vue
-router.get("/scenarios/:id/fullVue", (req, res) => {
+router.get("/scenarios/:id/fullVue", requireAuth, (req, res) => {
   const id = Number.parseInt(req.params.id, 10);
   if (!Number.isFinite(id) || id <= 0) {
     return res.status(400).json({ error: "invalid id" });
   }
+  // Vue complète avec les réponses : réservée au back office (auteur ou admin)
+  if (!canEditScenario(req.auth.sub, id))
+    return res.status(403).json({ error: "forbidden" });
   try {
     const row = db
       .prepare(`SELECT * FROM v_scenarios_full_json WHERE _id_scenario = ?`)
@@ -295,6 +299,22 @@ router.get("/scenarios/:id/full", (req, res) => {
          FROM missions WHERE _id_scenario = ? ORDER BY position_mission ASC`
       )
       .all(id);
+
+    // Route publique : la réponse d'une énigme n'est donnée qu'au joueur qui l'a déjà résolue
+    {
+      const userId = optionalUserId(req);
+      const solved = new Set(
+        userId
+          ? db
+              .prepare(
+                `SELECT mp._id_mission AS id FROM mission_progress mp JOIN missions m ON m._id_mission = mp._id_mission WHERE mp._id_user = ? AND m._id_scenario = ?`
+              )
+              .all(userId, id)
+              .map((r) => r.id)
+          : []
+      );
+      for (const m of missions) if (!solved.has(m.id)) m.answer_word = null;
+    }
 
     // If no missions, return without mission blocks
     if (missions.length === 0) {

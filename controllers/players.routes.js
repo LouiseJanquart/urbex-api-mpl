@@ -86,13 +86,14 @@ router.get('/me/friends', requireAuth, (req, res) => {
 });
 
 router.get('/me/tutorial/:_id_user', requireAuth, (req, res) => {
-  const _id_user = req.params._id_user;
+  // Toujours le joueur du jeton (l'id dans l'URL est gardé pour compatibilité)
+  const _id_user = req.auth.sub;
   // console.log(_id_user);
 
   try {
     const player = db.prepare(`select * from startTutorial where _id_user = ?`).get(_id_user);
-    if (!player) return res.status(404).json({ error: 'player not found' });
-    res.json(player);
+    // Comptes créés avant le tutoriel (ou par le seed) : tutoriel considéré comme vu
+    res.json(player ?? { _id_user, startTutorial: 0 });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -105,14 +106,17 @@ router.get('/me/tutorial/:_id_user', requireAuth, (req, res) => {
   }
  */
 router.put('/me/tutorial', requireAuth, (req, res) => {
-  const _id_user = req.body._id_user;
+  const _id_user = req.auth.sub; // jamais l'id envoyé par le navigateur
   const startTutorial = req.body.startTutorial;
   // console.log('_id_user', _id_user);
   // console.log('startTutorial', startTutorial);
 
   try {
     const user = db.prepare('SELECT * FROM startTutorial WHERE _id_user = ?').get(_id_user);
-    if (!user) return res.status(404).json({ error: 'user not found' });
+    if (!user) {
+      const info = db.prepare('INSERT INTO startTutorial (_id_user, startTutorial) VALUES (?, ?)').run(_id_user, startTutorial ? 1 : 0);
+      return res.json(info);
+    }
 
     const row = db.prepare(`UPDATE startTutorial SET startTutorial = ? WHERE _id_user = ?;`).run(startTutorial, _id_user);
     if (!row) return res.status(404).json({ error: 'player not found' });
@@ -206,17 +210,22 @@ router.put('/me/player', requireAuth, (req, res) => {
  *   "id2": 456
  * }
  */
-router.post('/friends/add', (req, res) => {
+router.post('/friends/add', requireAuth, (req, res) => {
   const { id1, id2 } = req.body || {};
 
   // Vérification basique
   if (!Number.isInteger(id1) || !Number.isInteger(id2)) {
     return res.status(400).json({ error: 'id1 et id2 sont obligatoires et doivent être des entiers' });
   }
+  // On ne peut lier ou délier que soi-même ; la table veut id_friend1 < id_friend2
+  if (id1 !== req.auth.sub && id2 !== req.auth.sub) {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  const [a, b] = id1 < id2 ? [id1, id2] : [id2, id1];
 
   try {
     // Exemple de requête SQL : ici on met à jour une table fictive "liens"
-    const info = db.prepare(`INSERT INTO friends (id_friend1, id_friend2) VALUES (?, ?);`).run(id1, id2);
+    const info = db.prepare(`INSERT INTO friends (id_friend1, id_friend2) VALUES (?, ?);`).run(a, b);
 
     if (info.changes === 0) {
       return res.status(404).json({ error: 'Aucune ressource trouvée avec ces IDs' });
@@ -235,10 +244,15 @@ router.delete('/friends/delete', requireAuth, (req, res) => {
   if (!Number.isInteger(id1) || !Number.isInteger(id2)) {
     return res.status(400).json({ error: 'id1 et id2 sont obligatoires et doivent être des entiers' });
   }
+  // On ne peut lier ou délier que soi-même ; la table veut id_friend1 < id_friend2
+  if (id1 !== req.auth.sub && id2 !== req.auth.sub) {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  const [a, b] = id1 < id2 ? [id1, id2] : [id2, id1];
 
   try {
     // Exemple de requête SQL : ici on met à jour une table fictive "liens"
-    const info = db.prepare(`DELETE FROM friends WHERE id_friend1 = ? AND id_friend2 = ?;`).run(id1, id2);
+    const info = db.prepare(`DELETE FROM friends WHERE id_friend1 = ? AND id_friend2 = ?;`).run(a, b);
 
     if (info.changes === 0) {
       return res.status(404).json({ error: 'Aucune ressource trouvée avec ces IDs' });

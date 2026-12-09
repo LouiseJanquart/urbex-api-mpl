@@ -1,6 +1,6 @@
 import express from "express";
 import db from "../db/index.js";
-import requireAuth from "../middleware/auth.js";
+import requireAuth, { normalizeAnswer } from "../middleware/auth.js";
 
 const router = express.Router();
 
@@ -307,6 +307,12 @@ router.post("/missions/:id/complete", requireAuth, (req, res) => {
     .prepare(`SELECT * FROM missions WHERE _id_mission = ?`)
     .get(missionId);
   if (!mission) return res.status(404).json({ error: "Mission not found" });
+
+  // La réponse est vérifiée ici, le téléphone ne la connaît pas
+  const given = normalizeAnswer(req.body?.answer);
+  if (!given) return res.status(400).json({ error: "answer required" });
+  if (given !== normalizeAnswer(mission.answer_word))
+    return res.status(400).json({ error: "wrong answer" });
 
   // prerequisites check
   const unmet = db
