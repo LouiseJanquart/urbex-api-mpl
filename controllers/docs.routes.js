@@ -89,7 +89,7 @@ export const routes = [
   { method: 'POST', path: '/friends/add' },
 ];
 
-router.get('/docs', (_req, res) => {
+router.get('/docs', async (_req, res) => {
   return res.status(200).json(routes);
 });
 

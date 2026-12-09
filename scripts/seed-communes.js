@@ -3,7 +3,7 @@
  * Contient 581 communes.
  * NOTE: Ce fichier est désormais la source d'autorité. L'ancien script de génération a été supprimé.
  */
-import db from "../db/index.js";
+import db from "../db/sqlite.js";
 
 const data = [
   {

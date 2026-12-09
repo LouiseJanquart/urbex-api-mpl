@@ -5,9 +5,9 @@ import requireAuth from '../middleware/auth.js';
 const router = Router();
 
 // READ players
-router.get('/players', (req, res) => {
+router.get('/players', async (req, res) => {
   try {
-    const rows = db
+    const rows = await db
       .prepare(
         `SELECT p._id_player AS id, u.username_user AS username, p.nickname, p.url_img_avatar, p.score, p.level, p.xp
          FROM players p JOIN users u ON u._id_user = p._id_user`
@@ -20,11 +20,11 @@ router.get('/players', (req, res) => {
 });
 
 // READ player by id
-router.get('/players/:id', (req, res) => {
+router.get('/players/:id', async (req, res) => {
   const id = Number.parseInt(req.params.id, 10);
   if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ error: 'invalid id' });
   try {
-    const row = db
+    const row = await db
       .prepare(
         `SELECT p._id_player AS id, u.username_user AS username, p.nickname, p.url_img_avatar, p.score, p.level, p.xp
          FROM players p JOIN users u ON u._id_user = p._id_user WHERE p._id_player = ?`
@@ -38,9 +38,9 @@ router.get('/players/:id', (req, res) => {
 });
 
 // READ player profile (self)
-router.get('/me/player', requireAuth, (req, res) => {
+router.get('/me/player', requireAuth, async (req, res) => {
   try {
-    const player = db
+    const player = await db
       .prepare(
         `SELECT p._id_player AS id, p._id_user AS user_id, p.nickname, p.bio, p.url_img_avatar, p.score, p.level, p.xp, p.created_at
          FROM players p WHERE p._id_user = ?`
@@ -54,9 +54,9 @@ router.get('/me/player', requireAuth, (req, res) => {
 });
 
 // READ player friends (self)
-router.get('/me/friends', requireAuth, (req, res) => {
+router.get('/me/friends', requireAuth, async (req, res) => {
   try {
-    const friends = db
+    const friends = await db
       .prepare(
         ` SELECT DISTINCT
           pf._id_player AS id,
@@ -73,7 +73,7 @@ router.get('/me/friends', requireAuth, (req, res) => {
                                           END
         JOIN users u ON u._id_user = pf._id_user
         WHERE ? IN (f.id_friend1, f.id_friend2)
-        ORDER BY pf._id_player;`
+        ORDER BY id`
       )
       .all(req.auth?.sub, req.auth?.sub);
 
@@ -85,13 +85,13 @@ router.get('/me/friends', requireAuth, (req, res) => {
   }
 });
 
-router.get('/me/tutorial/:_id_user', requireAuth, (req, res) => {
+router.get('/me/tutorial/:_id_user', requireAuth, async (req, res) => {
   // Toujours le joueur du jeton (l'id dans l'URL est gardé pour compatibilité)
   const _id_user = req.auth.sub;
   // console.log(_id_user);
 
   try {
-    const player = db.prepare(`select * from startTutorial where _id_user = ?`).get(_id_user);
+    const player = await db.prepare(`SELECT id, _id_user, starttutorial AS "startTutorial" FROM startTutorial WHERE _id_user = ?`).get(_id_user);
     // Comptes créés avant le tutoriel (ou par le seed) : tutoriel considéré comme vu
     res.json(player ?? { _id_user, startTutorial: 0 });
   } catch (err) {
@@ -105,20 +105,20 @@ router.get('/me/tutorial/:_id_user', requireAuth, (req, res) => {
     "startTutorial" : 0
   }
  */
-router.put('/me/tutorial', requireAuth, (req, res) => {
+router.put('/me/tutorial', requireAuth, async (req, res) => {
   const _id_user = req.auth.sub; // jamais l'id envoyé par le navigateur
   const startTutorial = req.body.startTutorial;
   // console.log('_id_user', _id_user);
   // console.log('startTutorial', startTutorial);
 
   try {
-    const user = db.prepare('SELECT * FROM startTutorial WHERE _id_user = ?').get(_id_user);
+    const user = await db.prepare('SELECT id FROM startTutorial WHERE _id_user = ?').get(_id_user);
     if (!user) {
-      const info = db.prepare('INSERT INTO startTutorial (_id_user, startTutorial) VALUES (?, ?)').run(_id_user, startTutorial ? 1 : 0);
+      const info = await db.prepare('INSERT INTO startTutorial (_id_user, startTutorial) VALUES (?, ?)').run(_id_user, startTutorial ? 1 : 0);
       return res.json(info);
     }
 
-    const row = db.prepare(`UPDATE startTutorial SET startTutorial = ? WHERE _id_user = ?;`).run(startTutorial, _id_user);
+    const row = await db.prepare(`UPDATE startTutorial SET startTutorial = ? WHERE _id_user = ?;`).run(startTutorial ? 1 : 0, _id_user);
     if (!row) return res.status(404).json({ error: 'player not found' });
     res.json(row);
   } catch (err) {
@@ -127,12 +127,12 @@ router.put('/me/tutorial', requireAuth, (req, res) => {
 });
 
 // READ friend by nickname
-router.get('/friends/:nickname', (req, res) => {
+router.get('/friends/:nickname', async (req, res) => {
   const nickname = req.params.nickname;
   // console.log(nickname);
 
   try {
-    const row = db.prepare(`select * from players where nickname = ?`).get(nickname);
+    const row = await db.prepare(`select * from players where nickname = ?`).get(nickname);
     if (!row) return res.status(404).json({ error: 'player not found' });
     res.json(row);
   } catch (err) {
@@ -141,7 +141,7 @@ router.get('/friends/:nickname', (req, res) => {
 });
 
 // UPDATE player profile (self)
-router.put('/me/player', requireAuth, (req, res) => {
+router.put('/me/player', requireAuth, async (req, res) => {
   // Accept some alias field names for dev ergonomics
   const allowed = ['nickname', 'bio', 'url_img_avatar'];
   const aliasMap = {
@@ -164,11 +164,11 @@ router.put('/me/player', requireAuth, (req, res) => {
 
   try {
     // Ensure a row exists (INSERT OR IGNORE is idempotent thanks to UNIQUE on _id_user)
-    db.prepare('INSERT OR IGNORE INTO players (_id_user) VALUES (?)').run(userId);
+    await db.prepare('INSERT OR IGNORE INTO players (_id_user) VALUES (?)').run(userId);
 
     if (fieldNames.length === 0) {
       // Just return existing (or newly created blank) profile
-      const player = db
+      const player = await db
         .prepare(
           `SELECT p._id_player AS id, p._id_user AS user_id, p.nickname, p.bio, p.url_img_avatar, p.score, p.level, p.xp, p.created_at
            FROM players p WHERE p._id_user = ?`
@@ -181,15 +181,15 @@ router.put('/me/player', requireAuth, (req, res) => {
     // Build dynamic UPDATE only for provided fields
     const setClause = fieldNames.map((f) => `${f} = ?`).join(', ');
     const values = fieldNames.map((f) => payload[f]);
-    const info = db.prepare(`UPDATE players SET ${setClause} WHERE _id_user = ?`).run(...values, userId);
+    const info = await db.prepare(`UPDATE players SET ${setClause} WHERE _id_user = ?`).run(...values, userId);
 
     if (info.changes === 0) {
       // This should be rare (would mean row vanished after INSERT OR IGNORE) => recreate explicitly
-      db.prepare('INSERT INTO players (_id_user) VALUES (?)').run(userId);
-      db.prepare(`UPDATE players SET ${setClause} WHERE _id_user = ?`).run(...values, userId);
+      await db.prepare('INSERT INTO players (_id_user) VALUES (?)').run(userId);
+      await db.prepare(`UPDATE players SET ${setClause} WHERE _id_user = ?`).run(...values, userId);
     }
 
-    const player = db
+    const player = await db
       .prepare(
         `SELECT p._id_player AS id, p._id_user AS user_id, p.nickname, p.bio, p.url_img_avatar, p.score, p.level, p.xp, p.created_at
          FROM players p WHERE p._id_user = ?`
@@ -210,7 +210,7 @@ router.put('/me/player', requireAuth, (req, res) => {
  *   "id2": 456
  * }
  */
-router.post('/friends/add', requireAuth, (req, res) => {
+router.post('/friends/add', requireAuth, async (req, res) => {
   const { id1, id2 } = req.body || {};
 
   // Vérification basique
@@ -225,7 +225,7 @@ router.post('/friends/add', requireAuth, (req, res) => {
 
   try {
     // Exemple de requête SQL : ici on met à jour une table fictive "liens"
-    const info = db.prepare(`INSERT INTO friends (id_friend1, id_friend2) VALUES (?, ?);`).run(a, b);
+    const info = await db.prepare(`INSERT INTO friends (id_friend1, id_friend2) VALUES (?, ?);`).run(a, b);
 
     if (info.changes === 0) {
       return res.status(404).json({ error: 'Aucune ressource trouvée avec ces IDs' });
@@ -237,7 +237,7 @@ router.post('/friends/add', requireAuth, (req, res) => {
   }
 });
 
-router.delete('/friends/delete', requireAuth, (req, res) => {
+router.delete('/friends/delete', requireAuth, async (req, res) => {
   const { id1, id2 } = req.body || {};
 
   // Vérification basique
@@ -252,7 +252,7 @@ router.delete('/friends/delete', requireAuth, (req, res) => {
 
   try {
     // Exemple de requête SQL : ici on met à jour une table fictive "liens"
-    const info = db.prepare(`DELETE FROM friends WHERE id_friend1 = ? AND id_friend2 = ?;`).run(a, b);
+    const info = await db.prepare(`DELETE FROM friends WHERE id_friend1 = ? AND id_friend2 = ?;`).run(a, b);
 
     if (info.changes === 0) {
       return res.status(404).json({ error: 'Aucune ressource trouvée avec ces IDs' });

@@ -9,15 +9,22 @@
     "seed": "node scripts/seed.js",
     "seed:publish": "node scripts/seed.js --publish",
     "seed:all": "node scripts/seed.js --publish --scores --media",
-    "seed:fresh": "npm run db:reset && node scripts/seed.js --with-communes --publish --scores --media"
+    "seed:fresh": "npm run db:reset && node scripts/seed.js --with-communes --publish --scores --media",
+    "db:pg-import": "node scripts/pg-import.js",
+    "export:shapes": "node scripts/export-shapes.js",
+    "db:pg-fresh": "npm run seed:fresh && node scripts/pg-import.js"
   },
   "dependencies": {
-    "better-sqlite3": "^9.6.0",
-    "cors": "^2.8.5",
-    "express": "^5.1.0",
     "bcryptjs": "^2.4.3",
-    "jsonwebtoken": "^9.0.2",
+    "compression": "^1.7.4",
+    "cors": "^2.8.5",
     "dotenv": "^16.4.5",
-    "compression": "^1.7.4"
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.23.1",
+    "serverless-http": "^3.2.0"
+  },
+  "devDependencies": {
+    "better-sqlite3": "^9.6.0"
   }
 }

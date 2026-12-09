@@ -29,7 +29,7 @@ import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import bcrypt from "bcryptjs";
-import db from "../db/index.js";
+import db from "../db/sqlite.js";
 
 const argsRaw = process.argv.slice(2);
 const flags = new Set();

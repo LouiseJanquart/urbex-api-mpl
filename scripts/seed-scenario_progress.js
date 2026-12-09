@@ -1,4 +1,4 @@
-import db from "../db/index.js";
+import db from "../db/sqlite.js";
 // Clear scenario_progress table before seeding
 db.prepare("DELETE FROM scenario_progress").run();
 import { players } from "./seed-players.js";

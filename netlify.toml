@@ -1,0 +1,32 @@
+# API Urbex sur Netlify : l'Express de app.js tourne dans une fonction.
+[build]
+  command = "echo 'Pas de build : API seule'"
+  publish = "public"
+
+[functions]
+  node_bundler = "esbuild"
+  external_node_modules = ["pg"]
+
+# Contours des communes : fichier statique (trop gros pour une fonction)
+[[redirects]]
+  from = "/api/communes/shapes.geojson"
+  to = "/communes-shapes.geojson"
+  status = 200
+  force = true
+
+[[headers]]
+  for = "/communes-shapes.geojson"
+  [headers.values]
+    Content-Type = "application/geo+json"
+    Access-Control-Allow-Origin = "*"
+    Cache-Control = "public, max-age=86400"
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/health"
+  to = "/.netlify/functions/api/health"
+  status = 200
