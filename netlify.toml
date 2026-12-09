@@ -1,6 +1,7 @@
 # API Urbex sur Netlify : l'Express de app.js tourne dans une fonction.
 [build]
-  command = "echo 'Pas de build : API seule'"
+  # Pas de build : on remplit seulement la base si elle est encore vide
+  command = "node scripts/pg-init-if-empty.js"
   publish = "public"
 
 [functions]
