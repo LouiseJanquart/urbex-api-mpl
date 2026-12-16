@@ -1,6 +1,19 @@
 # Urbex Project API
 
-Express + better-sqlite3 API (ESM) powering scenarios, missions, users & progress.
+Express + PostgreSQL API (ESM) powering scenarios, missions, users & progress.
+
+## En ligne (Netlify + Neon)
+
+- L'API tourne sur Netlify comme une fonction (`netlify/functions/api.js` enveloppe `app.js`), la base est un PostgreSQL sur Neon.
+- Variables à définir sur Netlify : `DATABASE_URL` (chaîne Neon), `JWT_SECRET` (long secret aléatoire), `NODE_ENV=production`.
+- Les contours des communes sont servis en fichier statique (`public/communes-shapes.geojson`, régénéré par `npm run export:shapes`) car une fonction Netlify ne renvoie pas plus de 6 Mo.
+
+## Base de données : SQLite pour le seed, PostgreSQL pour l'API
+
+- `db/schema.pg.sql` est le schéma PostgreSQL (traduit de `db/schema.sql`).
+- Le seed remplit toujours un fichier SQLite ; `npm run db:pg-import` efface la base PostgreSQL de `DATABASE_URL` et y recopie tout.
+- En local : lancer un PostgreSQL (`createdb urbex`), puis `npm run db:pg-fresh` (seed SQLite + import) et `npm start`.
+- Dans le code, chaque requête est asynchrone : `await db.prepare(sql).get(...)`. Les `?` restent permis, `db/index.js` les traduit en `$1, $2…`.
 
 ## Structure (simplified)
 

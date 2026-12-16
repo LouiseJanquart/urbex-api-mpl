@@ -5,45 +5,45 @@ import requireAuth, { normalizeAnswer } from "../middleware/auth.js";
 const router = express.Router();
 
 // Bookmark a scenario
-router.post("/scenarios/:id/bookmark", requireAuth, (req, res) => {
+router.post("/scenarios/:id/bookmark", requireAuth, async (req, res) => {
   const userId = req.auth.sub;
   const scenarioId = Number(req.params.id);
-  const scenario = db
+  const scenario = await db
     .prepare(`SELECT 1 FROM scenarios WHERE _id_scenario = ?`)
     .get(scenarioId);
   if (!scenario) return res.status(404).json({ error: "Scenario not found" });
   const now = new Date().toISOString();
-  const existing = db
+  const existing = await db
     .prepare(
       `SELECT * FROM scenario_progress WHERE _id_user = ? AND _id_scenario = ?`
     )
     .get(userId, scenarioId);
   if (!existing) {
-    db.prepare(
+    await db.prepare(
       `INSERT INTO scenario_progress(_id_user,_id_scenario,status,bookmarked,last_interaction_at) VALUES (?,?,?,?,?)`
     ).run(userId, scenarioId, "not_started", 1, now);
   } else if (!existing.bookmarked) {
-    db.prepare(
+    await db.prepare(
       `UPDATE scenario_progress SET bookmarked=1,last_interaction_at=? WHERE _id_user=? AND _id_scenario=?`
     ).run(now, userId, scenarioId);
   }
   {
-    const scenarioFull = db
+    const scenarioFull = await db
       .prepare(
         `SELECT _id_scenario, title_scenario, is_published FROM scenarios WHERE _id_scenario = ?`
       )
       .get(scenarioId);
-    const progress = db
+    const progress = await db
       .prepare(
         `SELECT * FROM scenario_progress WHERE _id_user = ? AND _id_scenario = ?`
       )
       .get(userId, scenarioId);
-    const missions = db
+    const missions = await db
       .prepare(
         `SELECT _id_mission, title_mission AS title, position_mission AS position FROM missions WHERE _id_scenario = ? ORDER BY position_mission`
       )
       .all(scenarioId);
-    const completedMissionRows = db
+    const completedMissionRows = await db
       .prepare(
         `SELECT _id_mission FROM mission_progress WHERE _id_user = ? AND _id_mission IN (SELECT _id_mission FROM missions WHERE _id_scenario = ? )`
       )
@@ -51,7 +51,7 @@ router.post("/scenarios/:id/bookmark", requireAuth, (req, res) => {
     const completedMissionIds = new Set(
       completedMissionRows.map((r) => r._id_mission)
     );
-    const depsRows = db
+    const depsRows = await db
       .prepare(
         `SELECT md._id_mission, md._id_mission_required FROM mission_dependencies md JOIN missions m ON m._id_mission = md._id_mission WHERE m._id_scenario = ?`
       )
@@ -92,53 +92,53 @@ router.post("/scenarios/:id/bookmark", requireAuth, (req, res) => {
 });
 
 // Start a scenario
-router.post("/scenarios/:id/start", requireAuth, (req, res) => {
+router.post("/scenarios/:id/start", requireAuth, async (req, res) => {
   const userId = req.auth.sub;
   const scenarioId = Number(req.params.id);
-  const scenario = db
+  const scenario = await db
     .prepare(`SELECT _id_scenario FROM scenarios WHERE _id_scenario = ?`)
     .get(scenarioId);
   if (!scenario) return res.status(404).json({ error: "Scenario not found" });
 
   const now = new Date().toISOString();
-  const existing = db
+  const existing = await db
     .prepare(
       `SELECT * FROM scenario_progress WHERE _id_user = ? AND _id_scenario = ?`
     )
     .get(userId, scenarioId);
   if (!existing) {
-    db.prepare(
+    await db.prepare(
       `INSERT INTO scenario_progress(_id_user,_id_scenario,status,bookmarked,started_at,last_interaction_at) VALUES (?,?,?,?,?,?)`
     ).run(userId, scenarioId, "started", 1, now, now);
   } else if (existing.status === "not_started") {
-    db.prepare(
+    await db.prepare(
       `UPDATE scenario_progress SET status='started', started_at=?, bookmarked=1, last_interaction_at=? WHERE _id_user=? AND _id_scenario=?`
     ).run(now, now, userId, scenarioId);
   } else {
     // ensure it's bookmarked
     if (!existing.bookmarked) {
-      db.prepare(
+      await db.prepare(
         `UPDATE scenario_progress SET bookmarked=1, last_interaction_at=? WHERE _id_user=? AND _id_scenario=?`
       ).run(now, userId, scenarioId);
     }
   }
   {
-    const scenarioFull = db
+    const scenarioFull = await db
       .prepare(
         `SELECT _id_scenario, title_scenario, is_published FROM scenarios WHERE _id_scenario = ?`
       )
       .get(scenarioId);
-    const progress = db
+    const progress = await db
       .prepare(
         `SELECT * FROM scenario_progress WHERE _id_user = ? AND _id_scenario = ?`
       )
       .get(userId, scenarioId);
-    const missions = db
+    const missions = await db
       .prepare(
         `SELECT _id_mission, title_mission AS title, position_mission AS position FROM missions WHERE _id_scenario = ? ORDER BY position_mission`
       )
       .all(scenarioId);
-    const completedMissionRows = db
+    const completedMissionRows = await db
       .prepare(
         `SELECT _id_mission FROM mission_progress WHERE _id_user = ? AND _id_mission IN (SELECT _id_mission FROM missions WHERE _id_scenario = ? )`
       )
@@ -146,7 +146,7 @@ router.post("/scenarios/:id/start", requireAuth, (req, res) => {
     const completedMissionIds = new Set(
       completedMissionRows.map((r) => r._id_mission)
     );
-    const depsRows = db
+    const depsRows = await db
       .prepare(
         `SELECT md._id_mission, md._id_mission_required FROM mission_dependencies md JOIN missions m ON m._id_mission = md._id_mission WHERE m._id_scenario = ?`
       )
@@ -187,27 +187,27 @@ router.post("/scenarios/:id/start", requireAuth, (req, res) => {
 });
 
 // READ scenario progress detail
-router.get("/scenarios/:id/progress", requireAuth, (req, res) => {
+router.get("/scenarios/:id/progress", requireAuth, async (req, res) => {
   const userId = req.auth.sub;
   const scenarioId = Number(req.params.id);
-  const scenarioFull = db
+  const scenarioFull = await db
     .prepare(
       `SELECT _id_scenario, title_scenario, is_published FROM scenarios WHERE _id_scenario = ?`
     )
     .get(scenarioId);
   if (!scenarioFull)
     return res.status(404).json({ error: "Scenario not found" });
-  const progress = db
+  const progress = await db
     .prepare(
       `SELECT * FROM scenario_progress WHERE _id_user = ? AND _id_scenario = ?`
     )
     .get(userId, scenarioId);
-  const missions = db
+  const missions = await db
     .prepare(
       `SELECT _id_mission, title_mission AS title, position_mission AS position FROM missions WHERE _id_scenario = ? ORDER BY position_mission`
     )
     .all(scenarioId);
-  const completedMissionRows = db
+  const completedMissionRows = await db
     .prepare(
       `SELECT _id_mission FROM mission_progress WHERE _id_user = ? AND _id_mission IN (SELECT _id_mission FROM missions WHERE _id_scenario = ? )`
     )
@@ -215,7 +215,7 @@ router.get("/scenarios/:id/progress", requireAuth, (req, res) => {
   const completedMissionIds = new Set(
     completedMissionRows.map((r) => r._id_mission)
   );
-  const depsRows = db
+  const depsRows = await db
     .prepare(
       `SELECT md._id_mission, md._id_mission_required FROM mission_dependencies md JOIN missions m ON m._id_mission = md._id_mission WHERE m._id_scenario = ?`
     )
@@ -255,9 +255,9 @@ router.get("/scenarios/:id/progress", requireAuth, (req, res) => {
 });
 
 // READ scenarios progress
-router.get("/me/scenarios", requireAuth, (req, res) => {
+router.get("/me/scenarios", requireAuth, async (req, res) => {
   const userId = req.auth.sub;
-  const rows = db
+  const rows = await db
     .prepare(
       `SELECT 
          s._id_scenario AS id,
@@ -278,32 +278,32 @@ router.get("/me/scenarios", requireAuth, (req, res) => {
 });
 
 // Remove bookmark : delete progress & related mission progress to fully reset
-router.delete("/scenarios/:id/bookmark", requireAuth, (req, res) => {
+router.delete("/scenarios/:id/bookmark", requireAuth, async (req, res) => {
   const userId = req.auth.sub;
   const scenarioId = Number(req.params.id);
-  const existing = db
+  const existing = await db
     .prepare(
       `SELECT * FROM scenario_progress WHERE _id_user=? AND _id_scenario=?`
     )
     .get(userId, scenarioId);
   if (!existing) return res.status(204).end();
-  db.transaction(() => {
+  await db.transaction(async (db) => {
     // delete mission progress for this scenario
-    db.prepare(
+    await db.prepare(
       `DELETE FROM mission_progress WHERE _id_user=? AND _id_mission IN (SELECT _id_mission FROM missions WHERE _id_scenario=?)`
     ).run(userId, scenarioId);
-    db.prepare(
+    await db.prepare(
       `DELETE FROM scenario_progress WHERE _id_user=? AND _id_scenario=?`
     ).run(userId, scenarioId);
-  })();
+  });
   return res.status(204).end();
 });
 
 // Complete a mission
-router.post("/missions/:id/complete", requireAuth, (req, res) => {
+router.post("/missions/:id/complete", requireAuth, async (req, res) => {
   const userId = req.auth.sub;
   const missionId = Number(req.params.id);
-  const mission = db
+  const mission = await db
     .prepare(`SELECT * FROM missions WHERE _id_mission = ?`)
     .get(missionId);
   if (!mission) return res.status(404).json({ error: "Mission not found" });
@@ -315,7 +315,7 @@ router.post("/missions/:id/complete", requireAuth, (req, res) => {
     return res.status(400).json({ error: "wrong answer" });
 
   // prerequisites check
-  const unmet = db
+  const unmet = await db
     .prepare(
       `SELECT md._id_mission_required as req_id FROM mission_dependencies md WHERE md._id_mission=? AND md._id_mission_required NOT IN (SELECT _id_mission FROM mission_progress WHERE _id_user=?)`
     )
@@ -328,24 +328,24 @@ router.post("/missions/:id/complete", requireAuth, (req, res) => {
 
   const now = new Date().toISOString();
   // ensure scenario progress row exists & started
-  const scenarioProgress = db
+  const scenarioProgress = await db
     .prepare(
       `SELECT * FROM scenario_progress WHERE _id_user=? AND _id_scenario=?`
     )
     .get(userId, mission._id_scenario);
   if (!scenarioProgress) {
-    db.prepare(
+    await db.prepare(
       `INSERT INTO scenario_progress(_id_user,_id_scenario,status,bookmarked,started_at,last_interaction_at) VALUES (?,?,?,?,?,?)`
     ).run(userId, mission._id_scenario, "started", 1, now, now);
   } else if (scenarioProgress.status === "not_started") {
-    db.prepare(
+    await db.prepare(
       `UPDATE scenario_progress SET status='started', started_at=?, last_interaction_at=? WHERE _id_user=? AND _id_scenario=?`
     ).run(now, now, userId, mission._id_scenario);
   }
 
   // insert mission completion if not already
   try {
-    db.prepare(
+    await db.prepare(
       `INSERT INTO mission_progress(_id_user,_id_mission) VALUES (?,?)`
     ).run(userId, missionId);
   } catch (e) {
@@ -353,28 +353,28 @@ router.post("/missions/:id/complete", requireAuth, (req, res) => {
   }
 
   // DO NOT auto-complete the scenario; only the explicit finish endpoint should set status='completed'
-  db.prepare(
+  await db.prepare(
     `UPDATE scenario_progress SET last_interaction_at=? WHERE _id_user=? AND _id_scenario=?`
   ).run(now, userId, mission._id_scenario);
 
   {
     const scenarioId = mission._id_scenario;
-    const scenarioFull = db
+    const scenarioFull = await db
       .prepare(
         `SELECT _id_scenario, title_scenario, is_published FROM scenarios WHERE _id_scenario = ?`
       )
       .get(scenarioId);
-    const progress = db
+    const progress = await db
       .prepare(
         `SELECT * FROM scenario_progress WHERE _id_user = ? AND _id_scenario = ?`
       )
       .get(userId, scenarioId);
-    const missions = db
+    const missions = await db
       .prepare(
         `SELECT _id_mission, title_mission AS title, position_mission AS position FROM missions WHERE _id_scenario = ? ORDER BY position_mission`
       )
       .all(scenarioId);
-    const completedMissionRows = db
+    const completedMissionRows = await db
       .prepare(
         `SELECT _id_mission FROM mission_progress WHERE _id_user = ? AND _id_mission IN (SELECT _id_mission FROM missions WHERE _id_scenario = ? )`
       )
@@ -382,7 +382,7 @@ router.post("/missions/:id/complete", requireAuth, (req, res) => {
     const completedMissionIds = new Set(
       completedMissionRows.map((r) => r._id_mission)
     );
-    const depsRows = db
+    const depsRows = await db
       .prepare(
         `SELECT md._id_mission, md._id_mission_required FROM mission_dependencies md JOIN missions m ON m._id_mission = md._id_mission WHERE m._id_scenario = ?`
       )
@@ -423,44 +423,44 @@ router.post("/missions/:id/complete", requireAuth, (req, res) => {
 });
 
 // Manually complete a scenario (explicit finish action)
-router.post("/scenarios/:id/complete", requireAuth, (req, res) => {
+router.post("/scenarios/:id/complete", requireAuth, async (req, res) => {
   const userId = req.auth.sub;
   const scenarioId = Number(req.params.id);
-  const scenario = db
+  const scenario = await db
     .prepare(`SELECT _id_scenario FROM scenarios WHERE _id_scenario = ?`)
     .get(scenarioId);
   if (!scenario) return res.status(404).json({ error: "Scenario not found" });
   const now = new Date().toISOString();
   // Ensure all missions are completed before allowing manual completion
-  const totalMissions = db
+  const totalMissions = (await db
     .prepare(`SELECT COUNT(*) as c FROM missions WHERE _id_scenario=?`)
-    .get(scenarioId).c;
-  const completedCount = db
+    .get(scenarioId)).c;
+  const completedCount = (await db
     .prepare(
       `SELECT COUNT(*) as c FROM mission_progress mp JOIN missions m ON m._id_mission=mp._id_mission WHERE mp._id_user=? AND m._id_scenario=?`
     )
-    .get(userId, scenarioId).c;
+    .get(userId, scenarioId)).c;
   if (totalMissions > 0 && completedCount !== totalMissions) {
     return res.status(400).json({
       error:
         "Toutes les missions doivent être complétées avant de terminer l'aventure",
     });
   }
-  const progress = db
+  const progress = await db
     .prepare(
       `SELECT * FROM scenario_progress WHERE _id_user=? AND _id_scenario=?`
     )
     .get(userId, scenarioId);
   if (!progress) {
-    db.prepare(
+    await db.prepare(
       `INSERT INTO scenario_progress(_id_user,_id_scenario,status,bookmarked,started_at,completed_at,last_interaction_at) VALUES (?,?,?,?,?,?,?)`
     ).run(userId, scenarioId, "completed", 1, now, now, now);
   } else if (progress.status !== "completed") {
-    db.prepare(
+    await db.prepare(
       `UPDATE scenario_progress SET status='completed', completed_at=?, last_interaction_at=? WHERE _id_user=? AND _id_scenario=?`
     ).run(now, now, userId, scenarioId);
   }
-  const updated = db
+  const updated = await db
     .prepare(
       `SELECT status, bookmarked, started_at, completed_at FROM scenario_progress WHERE _id_user=? AND _id_scenario=?`
     )
