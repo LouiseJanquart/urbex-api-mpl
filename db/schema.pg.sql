@@ -10,7 +10,7 @@
 DROP VIEW IF EXISTS v_scenarios_full_json;
 DROP TABLE IF EXISTS blocks, mission_dependencies, mission_progress, missions,
   scenario_communes, scenario_progress, players, commune_shapes, communes,
-  scenarios, starttutorial, friends, users CASCADE;
+  scenarios, starttutorial, friends, passkeys, webauthn_challenges, users CASCADE;
 
 -- Même format que datetime('now') de SQLite : '2026-12-09 19:37:29' (UTC)
 CREATE OR REPLACE FUNCTION datetime(text) RETURNS text AS $$
@@ -239,4 +239,28 @@ SELECT
     WHERE b.owner_type = 'scenario_outro' AND b._id_scenario = s._id_scenario
   ), '[]'::json) AS outro_blocks
 FROM scenarios s
-LEFT JOIN users u ON u._id_user = s.created_by;
+LEFT JOIN users u ON u._id_user = s.created_by;;
+
+-- Connexion Face ID / Touch ID (passkeys WebAuthn). Aussi créées au besoin par
+-- controllers/passkeys.routes.js, pour une base déjà en ligne.
+CREATE TABLE passkeys (
+  _id_passkey   SERIAL PRIMARY KEY,
+  _id_user      INTEGER NOT NULL REFERENCES users(_id_user) ON DELETE CASCADE,
+  credential_id TEXT NOT NULL UNIQUE,
+  public_key    BYTEA NOT NULL,
+  counter       BIGINT NOT NULL DEFAULT 0,
+  transports    TEXT,
+  device_label  TEXT,
+  created_at    TEXT NOT NULL DEFAULT datetime('now'),
+  last_used_at  TEXT
+);
+CREATE INDEX idx_passkeys_user ON passkeys(_id_user);
+
+-- Défis WebAuthn en attente (5 min). En base et pas en mémoire : sur Netlify,
+-- la demande et la vérification peuvent tomber sur deux instances différentes.
+CREATE TABLE webauthn_challenges (
+  challenge  TEXT PRIMARY KEY,
+  purpose    TEXT NOT NULL CHECK (purpose IN ('register','login')),
+  _id_user   INTEGER REFERENCES users(_id_user) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL
+);

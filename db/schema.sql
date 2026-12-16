@@ -26,6 +26,7 @@ DROP INDEX IF EXISTS idx_scenarios_published;
 DROP INDEX IF EXISTS idx_users_mail;
 
 -- Drop tables (ordre sûr)
+DROP TABLE IF EXISTS passkeys;
 DROP TABLE IF EXISTS blocks;
 DROP TABLE IF EXISTS mission_dependencies;
 DROP TABLE IF EXISTS mission_progress;
@@ -310,3 +311,17 @@ SELECT
   ), json('[]')) AS outro_blocks
 FROM scenarios s
 LEFT JOIN users u ON u._id_user = s.created_by;
+
+-- Connexion Face ID / Touch ID (passkeys WebAuthn)
+CREATE TABLE passkeys (
+  _id_passkey   INTEGER PRIMARY KEY AUTOINCREMENT,
+  _id_user      INTEGER NOT NULL REFERENCES users(_id_user) ON DELETE CASCADE,
+  credential_id TEXT NOT NULL UNIQUE,
+  public_key    BLOB NOT NULL,
+  counter       INTEGER NOT NULL DEFAULT 0,
+  transports    TEXT,
+  device_label  TEXT,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  last_used_at  TEXT
+);
+CREATE INDEX idx_passkeys_user ON passkeys(_id_user);
