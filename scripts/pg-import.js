@@ -102,6 +102,14 @@ for (const [t, c] of Object.entries(serials)) {
     `SELECT setval(pg_get_serial_sequence('${t}', '${c}'), COALESCE((SELECT MAX(${c}) FROM ${t}), 0) + 1, false)`
   );
 }
+// En ligne : mot de passe secret pour tous les comptes de démo, dans la même
+// transaction, pour qu'aucun compte n'existe jamais avec password123.
+if (process.env.DEMO_PASSWORD) {
+  const bcrypt = (await import("bcryptjs")).default;
+  const hash = bcrypt.hashSync(process.env.DEMO_PASSWORD, 10);
+  const r = await client.query("UPDATE users SET password_user = $1", [hash]);
+  console.log(`Mot de passe des ${r.rowCount} comptes de démo remplacé par DEMO_PASSWORD.`);
+}
 await client.query("COMMIT");
 await client.end();
 lite.close();

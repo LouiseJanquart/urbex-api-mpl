@@ -17,19 +17,12 @@ if (rows[0].t) {
   console.log("Base déjà initialisée : on n'y touche pas.");
   process.exit(0);
 }
+// Le mot de passe des comptes de démo (password123) est public dans le dépôt :
+// en ligne, on exige DEMO_PASSWORD (variable Netlify, gardée secrète) avant
+// de créer quoi que ce soit. pg-import.js l'applique dans la même transaction.
+if (!process.env.DEMO_PASSWORD) {
+  console.error("DEMO_PASSWORD absente : on ne crée pas de comptes de démo avec un mot de passe public.");
+  process.exit(1);
+}
 console.log("Base vide : création du schéma et des données de démo…");
 execSync("npm run seed:fresh && node scripts/pg-import.js", { stdio: "inherit" });
-
-// Le mot de passe des comptes de démo (password123) est public dans le dépôt :
-// en ligne, on le remplace par DEMO_PASSWORD (variable Netlify, gardée secrète).
-if (process.env.DEMO_PASSWORD) {
-  const bcrypt = (await import("bcryptjs")).default;
-  const hash = bcrypt.hashSync(process.env.DEMO_PASSWORD, 10);
-  const c = new pg.Client({ connectionString: DATABASE_URL });
-  await c.connect();
-  const r = await c.query("UPDATE users SET password_user = $1", [hash]);
-  await c.end();
-  console.log(`Mot de passe des ${r.rowCount} comptes de démo remplacé par DEMO_PASSWORD.`);
-} else {
-  console.warn("ATTENTION : DEMO_PASSWORD absente, les comptes de démo gardent password123.");
-}
