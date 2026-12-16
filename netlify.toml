@@ -2,10 +2,10 @@
 [build]
   # Pas de build : on remplit seulement la base si elle est encore vide
   command = "node scripts/pg-init-if-empty.js"
+  publish = "public"
 
 [build.environment]
   NODE_VERSION = "22"
-  publish = "public"
 
 [functions]
   node_bundler = "esbuild"
