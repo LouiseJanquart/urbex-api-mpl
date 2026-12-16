@@ -13,6 +13,7 @@ import playersRoutes from "./controllers/players.routes.js";
 import communesRoutes from "./controllers/communes.routes.js";
 import progressRoutes from "./controllers/progress.routes.js";
 import missionDependenciesRoutes from "./controllers/missionDependencies.routes.js";
+import passkeysRoutes from "./controllers/passkeys.routes.js";
 import { PORT } from "./config/index.js";
 
 const app = express();
@@ -40,6 +41,7 @@ app.use("/api/", playersRoutes);
 app.use("/api/", communesRoutes);
 app.use("/api/", progressRoutes);
 app.use("/api/", missionDependenciesRoutes);
+app.use("/api/", passkeysRoutes);
 
 // Root: show API documentation summary instead of login form (frontend not served here)
 app.get("/", (_req, res) => {

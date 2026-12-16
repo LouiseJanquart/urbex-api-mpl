@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import db from '../db/index.js';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
-import { JWT_SECRET, BCRYPT_SALT_ROUNDS } from '../config/index.js';
+import { BCRYPT_SALT_ROUNDS } from '../config/index.js';
+import { signToken } from '../middleware/auth.js';
 import requireAuth from '../middleware/auth.js';
 import { isAdmin } from '../middleware/rbac.js';
 const router = Router();
@@ -29,9 +29,7 @@ router.post('/login', (req, res) => {
     }
     if (!ok) return res.status(401).json('bad login or password');
 
-    const token = jwt.sign({ sub: row.id, mail: row.mail_user }, JWT_SECRET, {
-      expiresIn: '2h',
-    });
+    const token = signToken(row);
 
     const { password_user: _pw, ...user } = row;
     // Back-compat: flatten user fields and add token at top-level
@@ -65,9 +63,7 @@ router.post(`/register`, (req, res) => {
       role_user: 'player',
     };
 
-    const token = jwt.sign({ sub: user.id, mail: mail_user }, JWT_SECRET, {
-      expiresIn: '2h',
-    });
+    const token = signToken(user);
 
     db.prepare(`INSERT INTO startTutorial (_id_user, startTutorial) VALUES (?, 1)`).run(Number(info.lastInsertRowid));
 
@@ -82,6 +78,17 @@ router.post(`/register`, (req, res) => {
     ) {
       return res.status(409).json({ error: 'username or mail already used' });
     }
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// REFRESH : renouvelle le jeton à chaque ouverture de l'app (la session court un an après la dernière visite)
+router.post('/refresh', requireAuth, (req, res) => {
+  try {
+    const user = db.prepare(`SELECT _id_user AS id, mail_user FROM users WHERE _id_user = ?`).get(req.auth?.sub);
+    if (!user) return res.status(401).json({ error: 'user not found' });
+    res.json({ token: signToken(user) });
+  } catch (err) {
     return res.status(500).json({ error: err.message });
   }
 });
