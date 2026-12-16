@@ -1,5 +1,11 @@
 import jwt from "jsonwebtoken";
-import { JWT_SECRET } from "../config/index.js";
+import { JWT_SECRET, JWT_EXPIRES_IN } from "../config/index.js";
+
+// Jeton de session (un an par défaut, voir JWT_EXPIRES_IN)
+export const signToken = (user) =>
+  jwt.sign({ sub: user.id, mail: user.mail_user }, JWT_SECRET, {
+    expiresIn: JWT_EXPIRES_IN,
+  });
 
 // Simple JWT auth middleware shared across routers
 export const requireAuth = (req, res, next) => {

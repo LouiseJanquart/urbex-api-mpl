@@ -10,7 +10,7 @@ import {
 const router = Router();
 
 // UPDATE block
-router.put("/blocks/:id", requireAuth, (req, res) => {
+router.put("/blocks/:id", requireAuth, async (req, res) => {
   const id = Number.parseInt(req.params.id, 10);
   if (!Number.isFinite(id) || id <= 0)
     return res.status(400).json({ error: "invalid id" });
@@ -26,16 +26,16 @@ router.put("/blocks/:id", requireAuth, (req, res) => {
   if (keys.length === 0)
     return res.status(400).json({ error: "no valid fields to update" });
   try {
-    if (!canEditBlock(req.auth?.sub, id))
+    if (!await canEditBlock(req.auth?.sub, id))
       return res.status(403).json({ error: "forbidden" });
     const setClause = keys.map((k) => `${k} = ?`).join(", ");
     const values = keys.map((k) => payload[k]);
-    const info = db
+    const info = await db
       .prepare(`UPDATE blocks SET ${setClause} WHERE _id_block = ?`)
       .run(...values, id);
     if (info.changes === 0)
       return res.status(404).json({ error: "block not found" });
-    const updated = db
+    const updated = await db
       .prepare(
         `SELECT _id_block AS id, position_block AS position, type_block AS type, content_text, url_media, caption FROM blocks WHERE _id_block = ?`
       )
@@ -47,14 +47,14 @@ router.put("/blocks/:id", requireAuth, (req, res) => {
 });
 
 // DELETE block
-router.delete("/blocks/:id", requireAuth, (req, res) => {
+router.delete("/blocks/:id", requireAuth, async (req, res) => {
   const id = Number.parseInt(req.params.id, 10);
   if (!Number.isFinite(id) || id <= 0)
     return res.status(400).json({ error: "invalid id" });
   try {
-    if (!canEditBlock(req.auth?.sub, id))
+    if (!await canEditBlock(req.auth?.sub, id))
       return res.status(403).json({ error: "forbidden" });
-    const info = db.prepare("DELETE FROM blocks WHERE _id_block = ?").run(id);
+    const info = await db.prepare("DELETE FROM blocks WHERE _id_block = ?").run(id);
     if (info.changes === 0)
       return res.status(404).json({ error: "block not found" });
     return res.status(204).send();
@@ -64,7 +64,7 @@ router.delete("/blocks/:id", requireAuth, (req, res) => {
 });
 
 // CREATE intro block
-router.post("/scenarios/:id/intro/blocks", requireAuth, (req, res) => {
+router.post("/scenarios/:id/intro/blocks", requireAuth, async (req, res) => {
   const scenarioId = Number.parseInt(req.params.id, 10);
   if (!Number.isFinite(scenarioId) || scenarioId <= 0)
     return res.status(400).json({ error: "invalid scenario id" });
@@ -78,28 +78,28 @@ router.post("/scenarios/:id/intro/blocks", requireAuth, (req, res) => {
   if (!type_block)
     return res.status(400).json({ error: "type_block is required" });
   try {
-    if (!canEditScenario(req.auth?.sub, scenarioId))
+    if (!await canEditScenario(req.auth?.sub, scenarioId))
       return res.status(403).json({ error: "forbidden" });
-    const exists = db
+    const exists = await db
       .prepare("SELECT 1 FROM scenarios WHERE _id_scenario = ?")
       .get(scenarioId);
     if (!exists) return res.status(404).json({ error: "scenario not found" });
     let position = position_block;
     if (!Number.isFinite(position)) {
-      const maxPos = db
+      const maxPos = (await db
         .prepare(
           `SELECT COALESCE(MAX(position_block), 0) AS maxp FROM blocks WHERE owner_type = 'scenario_intro' AND _id_scenario = ?`
         )
-        .get(scenarioId)?.maxp;
+        .get(scenarioId))?.maxp;
       position = Number(maxPos) + 1;
     }
-    const info = db
+    const info = await db
       .prepare(
         `INSERT INTO blocks (owner_type, _id_scenario, position_block, type_block, content_text, url_media, caption)
          VALUES ('scenario_intro', ?, ?, ?, ?, ?, ?)`
       )
       .run(scenarioId, position, type_block, content_text, url_media, caption);
-    const created = db
+    const created = await db
       .prepare(
         `SELECT _id_block AS id, position_block AS position, type_block AS type, content_text, url_media, caption
          FROM blocks WHERE _id_block = ?`
@@ -112,12 +112,12 @@ router.post("/scenarios/:id/intro/blocks", requireAuth, (req, res) => {
 });
 
 // READ scenario intro blocks
-router.get("/scenarios/:id/intro", (req, res) => {
+router.get("/scenarios/:id/intro", async (req, res) => {
   const id = Number.parseInt(req.params.id, 10);
   if (!Number.isFinite(id) || id <= 0)
     return res.status(400).json({ error: "invalid id" });
   try {
-    const rows = db
+    const rows = await db
       .prepare(
         `SELECT 
            _id_block AS id,
@@ -138,7 +138,7 @@ router.get("/scenarios/:id/intro", (req, res) => {
 });
 
 // UPDATE scenario intro blocks order
-router.put("/scenarios/:id/intro/blocks/reorder", requireAuth, (req, res) => {
+router.put("/scenarios/:id/intro/blocks/reorder", requireAuth, async (req, res) => {
   const scenarioId = Number.parseInt(req.params.id, 10);
   if (!Number.isFinite(scenarioId) || scenarioId <= 0)
     return res.status(400).json({ error: "invalid scenario id" });
@@ -146,20 +146,20 @@ router.put("/scenarios/:id/intro/blocks/reorder", requireAuth, (req, res) => {
   if (items.length === 0)
     return res.status(400).json({ error: "expected array of {id, position}" });
   try {
-    if (!canEditScenario(req.auth?.sub, scenarioId))
+    if (!await canEditScenario(req.auth?.sub, scenarioId))
       return res.status(403).json({ error: "forbidden" });
-    const trx = db.transaction((updates) => {
+    await db.transaction(async (tx) => {
+      const updates = items;
       for (const u of updates) {
         if (!Number.isFinite(u.id) || !Number.isFinite(u.position)) {
           throw new Error("invalid id/position in payload");
         }
-        db.prepare(
+        await tx.prepare(
           "UPDATE blocks SET position_block = ? WHERE _id_block = ? AND owner_type = 'scenario_intro' AND _id_scenario = ?"
         ).run(u.position, u.id, scenarioId);
       }
     });
-    trx(items);
-    const rows = db
+    const rows = await db
       .prepare(
         `SELECT _id_block AS id, position_block AS position, type_block AS type, content_text, url_media, caption
          FROM blocks WHERE owner_type = 'scenario_intro' AND _id_scenario = ? ORDER BY position_block ASC`
@@ -172,7 +172,7 @@ router.put("/scenarios/:id/intro/blocks/reorder", requireAuth, (req, res) => {
 });
 
 // CREATE mission block
-router.post("/missions/:id/blocks", requireAuth, (req, res) => {
+router.post("/missions/:id/blocks", requireAuth, async (req, res) => {
   const missionId = Number.parseInt(req.params.id, 10);
   if (!Number.isFinite(missionId) || missionId <= 0)
     return res.status(400).json({ error: "invalid mission id" });
@@ -186,28 +186,28 @@ router.post("/missions/:id/blocks", requireAuth, (req, res) => {
   if (!type_block)
     return res.status(400).json({ error: "type_block is required" });
   try {
-    if (!canEditMission(req.auth?.sub, missionId))
+    if (!await canEditMission(req.auth?.sub, missionId))
       return res.status(403).json({ error: "forbidden" });
-    const exists = db
+    const exists = await db
       .prepare("SELECT 1 FROM missions WHERE _id_mission = ?")
       .get(missionId);
     if (!exists) return res.status(404).json({ error: "mission not found" });
     let position = position_block;
     if (!Number.isFinite(position)) {
-      const maxPos = db
+      const maxPos = (await db
         .prepare(
           `SELECT COALESCE(MAX(position_block), 0) AS maxp FROM blocks WHERE owner_type = 'mission' AND _id_mission = ?`
         )
-        .get(missionId)?.maxp;
+        .get(missionId))?.maxp;
       position = Number(maxPos) + 1;
     }
-    const info = db
+    const info = await db
       .prepare(
         `INSERT INTO blocks (owner_type, _id_mission, position_block, type_block, content_text, url_media, caption)
        VALUES ('mission', ?, ?, ?, ?, ?, ?)`
       )
       .run(missionId, position, type_block, content_text, url_media, caption);
-    const created = db
+    const created = await db
       .prepare(
         `SELECT _id_block AS id, position_block AS position, type_block AS type, content_text, url_media, caption
        FROM blocks WHERE _id_block = ?`
@@ -220,12 +220,12 @@ router.post("/missions/:id/blocks", requireAuth, (req, res) => {
 });
 
 // READ mission blocks
-router.get("/missions/:id/blocks", (req, res) => {
+router.get("/missions/:id/blocks", async (req, res) => {
   const id = Number.parseInt(req.params.id, 10);
   if (!Number.isFinite(id) || id <= 0)
     return res.status(400).json({ error: "invalid id" });
   try {
-    const rows = db
+    const rows = await db
       .prepare(
         `SELECT 
            _id_block AS id,
@@ -246,7 +246,7 @@ router.get("/missions/:id/blocks", (req, res) => {
 });
 
 // UPDATE scenario mission blocks order
-router.put("/missions/:id/blocks/reorder", requireAuth, (req, res) => {
+router.put("/missions/:id/blocks/reorder", requireAuth, async (req, res) => {
   const missionId = Number.parseInt(req.params.id, 10);
   if (!Number.isFinite(missionId) || missionId <= 0)
     return res.status(400).json({ error: "invalid mission id" });
@@ -254,20 +254,20 @@ router.put("/missions/:id/blocks/reorder", requireAuth, (req, res) => {
   if (items.length === 0)
     return res.status(400).json({ error: "expected array of {id, position}" });
   try {
-    if (!canEditMission(req.auth?.sub, missionId))
+    if (!await canEditMission(req.auth?.sub, missionId))
       return res.status(403).json({ error: "forbidden" });
-    const trx = db.transaction((updates) => {
+    await db.transaction(async (tx) => {
+      const updates = items;
       for (const u of updates) {
         if (!Number.isFinite(u.id) || !Number.isFinite(u.position)) {
           throw new Error("invalid id/position in payload");
         }
-        db.prepare(
+        await tx.prepare(
           "UPDATE blocks SET position_block = ? WHERE _id_block = ? AND owner_type = 'mission' AND _id_mission = ?"
         ).run(u.position, u.id, missionId);
       }
     });
-    trx(items);
-    const rows = db
+    const rows = await db
       .prepare(
         `SELECT _id_block AS id, position_block AS position, type_block AS type, content_text, url_media, caption
        FROM blocks WHERE owner_type = 'mission' AND _id_mission = ? ORDER BY position_block ASC`
@@ -281,12 +281,12 @@ router.put("/missions/:id/blocks/reorder", requireAuth, (req, res) => {
 });
 
 // READ scenario outro blocks
-router.get("/scenarios/:id/outro", (req, res) => {
+router.get("/scenarios/:id/outro", async (req, res) => {
   const id = Number.parseInt(req.params.id, 10);
   if (!Number.isFinite(id) || id <= 0)
     return res.status(400).json({ error: "invalid id" });
   try {
-    const rows = db
+    const rows = await db
       .prepare(
         `SELECT 
            _id_block AS id,
@@ -307,7 +307,7 @@ router.get("/scenarios/:id/outro", (req, res) => {
 });
 
 // CREATE outro block
-router.post("/scenarios/:id/outro/blocks", requireAuth, (req, res) => {
+router.post("/scenarios/:id/outro/blocks", requireAuth, async (req, res) => {
   const scenarioId = Number.parseInt(req.params.id, 10);
   if (!Number.isFinite(scenarioId) || scenarioId <= 0)
     return res.status(400).json({ error: "invalid scenario id" });
@@ -321,28 +321,28 @@ router.post("/scenarios/:id/outro/blocks", requireAuth, (req, res) => {
   if (!type_block)
     return res.status(400).json({ error: "type_block is required" });
   try {
-    if (!canEditScenario(req.auth?.sub, scenarioId))
+    if (!await canEditScenario(req.auth?.sub, scenarioId))
       return res.status(403).json({ error: "forbidden" });
-    const exists = db
+    const exists = await db
       .prepare("SELECT 1 FROM scenarios WHERE _id_scenario = ?")
       .get(scenarioId);
     if (!exists) return res.status(404).json({ error: "scenario not found" });
     let position = position_block;
     if (!Number.isFinite(position)) {
-      const maxPos = db
+      const maxPos = (await db
         .prepare(
           `SELECT COALESCE(MAX(position_block), 0) AS maxp FROM blocks WHERE owner_type = 'scenario_outro' AND _id_scenario = ?`
         )
-        .get(scenarioId)?.maxp;
+        .get(scenarioId))?.maxp;
       position = Number(maxPos) + 1;
     }
-    const info = db
+    const info = await db
       .prepare(
         `INSERT INTO blocks (owner_type, _id_scenario, position_block, type_block, content_text, url_media, caption)
          VALUES ('scenario_outro', ?, ?, ?, ?, ?, ?)`
       )
       .run(scenarioId, position, type_block, content_text, url_media, caption);
-    const created = db
+    const created = await db
       .prepare(
         `SELECT _id_block AS id, position_block AS position, type_block AS type, content_text, url_media, caption
          FROM blocks WHERE _id_block = ?`
@@ -355,7 +355,7 @@ router.post("/scenarios/:id/outro/blocks", requireAuth, (req, res) => {
 });
 
 // UPDATE scenario outro blocks order
-router.put("/scenarios/:id/outro/blocks/reorder", requireAuth, (req, res) => {
+router.put("/scenarios/:id/outro/blocks/reorder", requireAuth, async (req, res) => {
   const scenarioId = Number.parseInt(req.params.id, 10);
   if (!Number.isFinite(scenarioId) || scenarioId <= 0)
     return res.status(400).json({ error: "invalid scenario id" });
@@ -363,20 +363,20 @@ router.put("/scenarios/:id/outro/blocks/reorder", requireAuth, (req, res) => {
   if (items.length === 0)
     return res.status(400).json({ error: "expected array of {id, position}" });
   try {
-    if (!canEditScenario(req.auth?.sub, scenarioId))
+    if (!await canEditScenario(req.auth?.sub, scenarioId))
       return res.status(403).json({ error: "forbidden" });
-    const trx = db.transaction((updates) => {
+    await db.transaction(async (tx) => {
+      const updates = items;
       for (const u of updates) {
         if (!Number.isFinite(u.id) || !Number.isFinite(u.position)) {
           throw new Error("invalid id/position in payload");
         }
-        db.prepare(
+        await tx.prepare(
           "UPDATE blocks SET position_block = ? WHERE _id_block = ? AND owner_type = 'scenario_outro' AND _id_scenario = ?"
         ).run(u.position, u.id, scenarioId);
       }
     });
-    trx(items);
-    const rows = db
+    const rows = await db
       .prepare(
         `SELECT _id_block AS id, position_block AS position, type_block AS type, content_text, url_media, caption
          FROM blocks WHERE owner_type = 'scenario_outro' AND _id_scenario = ? ORDER BY position_block ASC`

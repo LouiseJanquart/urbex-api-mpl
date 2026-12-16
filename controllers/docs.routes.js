@@ -15,6 +15,16 @@ export const routes = [
   { method: 'POST', path: '/api/login' },
   { method: 'POST', path: '/api/register' },
   { method: 'GET', path: '/api/me' },
+  { method: 'POST', path: '/api/refresh' },
+
+  // Face ID / Touch ID (passkeys)
+  { ________________________________: 'Passkeys' },
+  { method: 'POST', path: '/api/passkeys/register/options' },
+  { method: 'POST', path: '/api/passkeys/register/verify' },
+  { method: 'POST', path: '/api/passkeys/login/options' },
+  { method: 'POST', path: '/api/passkeys/login/verify' },
+  { method: 'GET', path: '/api/me/passkeys' },
+  { method: 'DELETE', path: '/api/me/passkeys/:id' },
 
   // scenarios
   { ________________________________: 'Scenarios' },
@@ -89,7 +99,7 @@ export const routes = [
   { method: 'POST', path: '/friends/add' },
 ];
 
-router.get('/docs', (_req, res) => {
+router.get('/docs', async (_req, res) => {
   return res.status(200).json(routes);
 });
 
